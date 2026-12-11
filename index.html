@@ -2,9 +2,9 @@
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23245639%27/%3E%3Ctext x=%2716%27 y=%2724%27 text-anchor=%27middle%27 font-size=%2724%27 fill=%27white%27%3E2%3C/text%3E%3C/svg%3E"><title>1024 · 숫자 정원</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#234634;background:#f3f4e9;font:16px/1.6 system-ui,sans-serif}header,main{max-width:940px;margin:auto;padding:20px}header{border-bottom:1px solid #bdc9b7;display:flex;align-items:center;justify-content:space-between}header b{letter-spacing:.1em}header small{color:#576b59}main{display:grid;grid-template-columns:1fr 1.35fr;gap:48px;align-items:center;min-height:78vh}h1{font:bold clamp(76px,10vw,122px)/.95 Georgia,serif;letter-spacing:-.08em;margin:0}h2{font-size:25px;margin:12px 0}p{margin:10px 0 20px}dl{display:flex;gap:35px;border-block:1px solid #c7d0be;padding:14px 0}dt{font-size:14px}dd{font:bold 29px Georgia;margin:0}button{font:inherit;color:inherit;border:1px solid #9aaa95;background:transparent;padding:7px 14px;border-radius:9px;cursor:pointer}button:first-child{background:#245639;color:white}button:disabled{opacity:.5}label{display:block;margin-top:12px}.bar{display:flex;justify-content:space-between;margin-bottom:9px;font-size:14px}.board{background:#31593e;display:grid;grid-template-columns:repeat(4,1fr);aspect-ratio:1;gap:2%;padding:2%;border-radius:16px;touch-action:none;user-select:none}.tile{display:grid;place-items:center;border-radius:9px;font:bold clamp(22px,5vw,45px)/1 Georgia,serif;background:#527359}.wrap{position:relative}.cover{position:absolute;inset:0;border-radius:16px;background:#193e2ce8;color:white;display:grid;place-content:center;text-align:center}.cover[hidden]{display:none}.pulse{animation:pop .19s ease-out}@keyframes pop{50%{transform:scale(1.07)}}@media(max-width:670px){main{display:flex;flex-direction:column;align-items:stretch;gap:18px;padding-top:22px}h1{font-size:70px}h2{display:inline;margin-left:15px}h1{display:inline}dl{margin:10px 0}.tile{font-size:8vw}}
-</style><header><b>❧ 숫자 정원</b><small>숫자 합치기 퍼즐</small></header>
+.board{position:relative;grid-template-rows:repeat(4,minmax(0,1fr))}.traveler{position:absolute;pointer-events:none;z-index:1}.cover{z-index:2}</style><header><b>❧ 숫자 정원</b><small>숫자 합치기 퍼즐</small></header>
 <main><section><h1>1024</h1><h2>숫자 정원</h2><p>같은 숫자를 밀어 합쳐 보세요. <strong>1024</strong>를 만들면 성공! 빈칸도, 합칠 숫자도 없으면 한 판이 끝나요.</p>
-<dl><div><dt>현재 점수</dt><dd id="score"></dd></div><div><dt>최고 점수</dt><dd id="best"></dd></div></dl><div><button id="restart">새 게임</button> <button id="pause">일시정지</button></div><label><input type="checkbox" id="reduce"> 합치기 효과 줄이기</label></section>
+<dl><div><dt>현재 점수</dt><dd id="score"></dd></div><div><dt>최고 점수</dt><dd id="best"></dd></div></dl><div><button id="restart">새 게임</button> <button id="pause">일시정지</button></div><label><input type="checkbox" id="reduce"> 움직임 효과 줄이기</label></section>
 <section><div class="bar"><b id="status" role="status"></b><span id="turn"></span></div><div class="wrap"><div id="board" class="board" role="group" aria-label="4행 4열 게임판"></div><div id="cover" class="cover" hidden><h2 id="result"></h2><button id="again"></button></div></div><small>조작 &nbsp; ← ↑ ↓ → 방향키 또는 화면 밀기</small></section></main>
 <script>
 const el=id=>document.getElementById(id), key='garden1024.v1';
@@ -16,19 +16,47 @@ function spawn(){const empty=cells.flatMap((v,i)=>v?[]:[i]);if(empty.length)cell
 function start(){cells=Array(16).fill(0);score=moves=0;state='진행 중';spawn();spawn();draw()}
 function move(dir){
  if(state!=='진행 중')return;
- const before=cells.join(),merged=[];
+ const before=cells.join(),merged=[],paths=[];
  for(let line=0;line<4;line++){
   const ids=Array.from({length:4},(_,j)=>{const k=['Right','Down'].includes(dir)?3-j:j;return ['Up','Down'].includes(dir)?4*k+line:4*line+k});
-  const vals=ids.map(i=>cells[i]).filter(Boolean),out=[];
-  for(let j=0;j<vals.length;j++){let v=vals[j];if(v===vals[j+1]){j++;v*=2;score+=v;merged.push(ids[out.length])}out.push(v)}
+  const occupied=ids.filter(i=>cells[i]),out=[];
+  for(let j=0;j<occupied.length;j++){
+   const from=occupied[j],to=ids[out.length];
+   let value=cells[from];
+   paths.push({from,to,value});
+   if(j+1<occupied.length&&value===cells[occupied[j+1]]){
+    paths.push({from:occupied[++j],to,value});
+    value*=2;score+=value;merged.push(to)
+   }
+   out.push(value)
+  }
   ids.forEach((id,i)=>cells[id]=out[i]||0)
  }
  if(cells.join()===before)return;
  moves++;if(cells.includes(1024))state='1024 달성!';else{spawn();if(cells.every((v,i)=>v&&(i%4===3||cells[i+1]!==v)&&cells[i+4]!==v))state='이동할 곳이 없어요'}
- if(score>best){best=score;save()}draw(merged)
+ if(score>best){best=score;save()}draw(merged,paths)
 }
 const colors=['','#ecedcc','#dce8a9','#b5d391','#91c398','#6eb39e','#479c8d','#357c77','#305e68','#5d537c','#854c71'];
-function draw(merged=[]){el('board').replaceChildren(...cells.map((v,i)=>{const t=document.createElement('div');t.className='tile'+(!reduced&&merged.includes(i)?' pulse':'');if(v){t.textContent=v;t.style.background=colors[Math.log2(v)];if(v>=64)t.style.color='white'}return t}));
+let finishSlide;
+function draw(merged=[],paths=[]){clearTimeout(finishSlide);el('board').replaceChildren(...cells.map((v,i)=>{const t=document.createElement('div');t.className='tile'+(!reduced&&merged.includes(i)?' pulse':'');if(v){t.textContent=v;t.style.background=colors[Math.log2(v)];if(v>=64)t.style.color='white'}return t}));
+ if(!reduced&&paths.length){
+  const board=el('board'),slots=Array.from(board.children);
+  const occupied=new Set(paths.map(p=>p.to));
+  const moving=new Set(paths.filter(p=>p.from!==p.to).map(p=>p.to));
+  const rects=slots.map(slot=>({x:slot.offsetLeft,y:slot.offsetTop,w:slot.offsetWidth,h:slot.offsetHeight}));
+  const hidden=slots.filter((slot,i)=>cells[i]&&(moving.has(i)||!occupied.has(i)));
+  hidden.forEach(slot=>{slot.style.opacity='0';slot.style.animationPlayState='paused'});
+  const ghosts=[];
+  for(const {from,to,value} of paths){
+   if(!moving.has(to))continue;
+   const a=rects[from],b=rects[to],tile=document.createElement('div');
+   tile.className='tile traveler';tile.textContent=value;tile.setAttribute('aria-hidden','true');
+   Object.assign(tile.style,{left:a.x+'px',top:a.y+'px',width:a.w+'px',height:a.h+'px',background:colors[Math.log2(value)],color:value>=64?'white':'inherit'});
+   board.append(tile);ghosts.push(tile);
+   tile.animate([{transform:'translate(0,0)'},{transform:'translate('+(b.x-a.x)+'px,'+(b.y-a.y)+'px)'}],{duration:135,easing:'cubic-bezier(.22,.68,.28,1)',fill:'forwards'})
+  }
+  finishSlide=setTimeout(()=>{ghosts.forEach(tile=>tile.remove());hidden.forEach(slot=>{slot.style.opacity='';slot.style.animationPlayState=''})},135)
+ }
  el('score').textContent=score;el('best').textContent=best;el('turn').textContent=moves+'회 이동';el('status').textContent=state;const paused=state==='일시정지';el('pause').disabled=!paused&&state!=='진행 중';el('pause').textContent=paused?'계속하기':'일시정지';el('cover').hidden=state==='진행 중';el('result').textContent=state;el('again').textContent=paused?'계속하기':'다시 시작'}
 function toggle(){if(state==='진행 중'||state==='일시정지'){state=state==='진행 중'?'일시정지':'진행 중';draw()}}
 el('restart').onclick=start;el('pause').onclick=toggle;el('again').onclick=()=>state==='일시정지'?toggle():start();el('reduce').checked=reduced;el('reduce').onchange=e=>{reduced=e.target.checked;save();draw()};
